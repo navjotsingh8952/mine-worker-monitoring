@@ -10,15 +10,17 @@
 #include <WiFiClientSecure.h>
 #define SSID "ADMIN12345"
 #define PASS "ADMIN12345"
-#define ID 31
-#define PULSE_SENSOR_PIN 0 // (GPIO36)
-Adafruit_MPU6050 mpu; // SDA(GPIO21), SCL(GPIO22)
+#define ID 32
+#define PULSE_SENSOR_PIN 0  // (GPIO36)
+Adafruit_MPU6050 mpu;       // SDA(GPIO21), SCL(GPIO22)
 TinyGPSPlus gps;
 HTTPClient http;
 WiFiClient wifiClient;
+HardwareSerial gpsSerial(1); // Use Serial1 on ESP32 for GPS
+
 void setup() {
   Serial.begin(9600);
-  Serial2.begin(9600);  // RX2 , TX2 - GPS
+  gpsSerial.begin(9600, SERIAL_8N1, 16, 17); // GPS baud rate, with RX = GPIO 16, TX = GPIO 17
   mpu.begin();
 
   delay(100);
@@ -84,9 +86,8 @@ void getAccelerometer() {
   }
 }
 void getGps() {
-  while (Serial2.available())    //While there are characters to come from the GPS
-    gps.encode(Serial2.read());  //This feeds the serial NMEA data into the library one char at a time
-
+  while (gpsSerial.available())    //While there are characters to come from the GPS
+    gps.encode(gpsSerial.read());  //This feeds the serial NMEA data into the library one char at a time
   if (gps.location.isUpdated()) {  //This will pretty much be fired all the time anyway but will at least reduce it to only after a package of NMEA data comes in
     //Get the latest info from the gps object which it derived from the data sent by the GPS unit
     locLat = gps.location.lat();
@@ -107,12 +108,8 @@ void getGps() {
 }
 void sendDataToServer() {
   if (WiFi.status() == WL_CONNECTED) {
-    String url = String("https://codingprojects.help/api/set_values.php?id=") +String(ID)+
-                 "&field1=" + locLat + "," + locLong +
-                 "&field2=" + String(heartRateValue) +
-                 "&field3=" + fallStatus +
-                 "&field4=" + String(temperatureValue);
-      Serial.println(url);
+    String url = String("https://codingprojects.help/api/set_values.php?id=") + String(ID) + "&field1=" + locLat + "," + locLong + "&field2=" + String(heartRateValue) + "&field3=" + fallStatus + "&field4=" + String(temperatureValue);
+    Serial.println(url);
     WiFiClientSecure client;
     client.setInsecure();  // Skip SSL certificate verification (not recommended for production)
     HTTPClient https;
